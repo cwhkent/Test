@@ -1,0 +1,11 @@
+{
+  "name": "Messy text → clean SQL email list",
+  "description": "Pull every email address out of pasted text, lowercase, dedupe, sort, and wrap as a SQL IN(...) list.",
+  "steps": [
+    { "op": "extract", "pattern": "[\\w.+-]+@[\\w.-]+\\.[a-zA-Z]{2,}" },
+    { "op": "lower" },
+    { "op": "dedupe" },
+    { "op": "sort" },
+    { "op": "wrap_list", "quote": "'single'", "sep": ", ", "open": "(", "close": ")" }
+  ]
+}
