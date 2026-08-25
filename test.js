@@ -40,6 +40,8 @@ eq('dedupe', R({ op: 'dedupe' }), 'a\nb\na\nc\nb', 'a\nb\nc');
 eq('sort numeric', R({ op: 'sort', numeric: true }), '10\n2\n1', '1\n2\n10');
 eq('sort desc', R({ op: 'sort', reverse: true }), 'b\na\nc', 'c\nb\na');
 eq('reverse_lines', R({ op: 'reverse_lines' }), 'a\nb\nc', 'c\nb\na');
+eq('tally counts + orders', R({ op: 'tally', sep: ' ' }), 'a\nb\na\nc\na\nb', '3 a\n2 b\n1 c');
+eq('tally ignoreCase', R({ op: 'tally', sep: ' ', ignoreCase: true }), 'A\na\nB', '2 A\n1 B');
 eq('number', R({ op: 'number', start: 1, sep: '. ' }), 'x\ny', '1. x\n2. y');
 eq('head', R({ op: 'head', n: 2 }), 'a\nb\nc', 'a\nb');
 eq('tail', R({ op: 'tail', n: 2 }), 'a\nb\nc', 'b\nc');

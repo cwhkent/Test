@@ -175,7 +175,7 @@ Run `node sift.js --list` for the authoritative list with parameters. Summary:
 | **Clean** | `trim`, `collapse_spaces`, `remove_empty` |
 | **Case** | `lower`, `upper`, `title_case`, `slugify` |
 | **Match** | `replace` (literal or regex), `filter` (keep/drop), `extract` (regex + capture group) |
-| **Lines** | `dedupe`, `sort` (alpha/numeric), `reverse_lines`, `shuffle` (seeded), `number`, `head`, `tail` |
+| **Lines** | `dedupe`, `tally` (count occurrences), `sort` (alpha/numeric), `reverse_lines`, `shuffle` (seeded), `number`, `head`, `tail` |
 | **Wrap** | `affix` (prefix/suffix) |
 | **Table** | `columns` (select/reorder), `template` (per-row rendering), `math` (per-line arithmetic / running sum) |
 | **Structure** | `split`, `join`, `wrap_list` (SQL/JSON/array lists) |

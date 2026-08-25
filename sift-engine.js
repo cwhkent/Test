@@ -204,6 +204,25 @@
       }
     },
     reverse_lines: { title: 'Reverse order', group: 'Lines', desc: 'Reverse the order of lines.', params: {}, run: function (t) { return unlines(lines(t).reverse()); } },
+    tally: {
+      title: 'Tally (count occurrences)',
+      group: 'Lines',
+      desc: 'Count how many times each line appears; output "count<sep>line", most frequent first.',
+      params: { sep: P.text('Separator', '\t'), ignoreCase: P.bool('Ignore case', false) },
+      run: function (t, p) {
+        var counts = {}, order = [];
+        lines(t).forEach(function (l) {
+          var k = p.ignoreCase ? l.toLowerCase() : l;
+          if (!Object.prototype.hasOwnProperty.call(counts, k)) { counts[k] = { n: 0, label: l }; order.push(k); }
+          counts[k].n++;
+        });
+        order.sort(function (a, b) {
+          if (counts[b].n !== counts[a].n) return counts[b].n - counts[a].n; // count desc
+          return counts[a].label < counts[b].label ? -1 : counts[a].label > counts[b].label ? 1 : 0; // then alpha
+        });
+        return unlines(order.map(function (k) { return counts[k].n + p.sep + counts[k].label; }));
+      }
+    },
     shuffle: {
       title: 'Shuffle lines',
       group: 'Lines',

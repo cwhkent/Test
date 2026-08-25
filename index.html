@@ -330,6 +330,25 @@
       var b64 = btoa(unescape(encodeURIComponent(json))).replace(/=+$/, '');
       history.replaceState(null, '', '#r=' + b64);
     } catch (e) { /* ignore */ }
+    saveSession();
+  }
+
+  // ---- local session persistence (remembers your work across opens) ----
+  var LS_KEY = 'sift.session.v1';
+  function saveSession() {
+    try {
+      localStorage.setItem(LS_KEY, JSON.stringify({ recipe: toRecipe(), input: $('input').value }));
+    } catch (e) { /* storage unavailable / full / blocked — fine */ }
+  }
+  function loadSession() {
+    try {
+      var raw = localStorage.getItem(LS_KEY);
+      if (!raw) return false;
+      var s = JSON.parse(raw);
+      if (s && typeof s.input === 'string') $('input').value = s.input;
+      if (s && s.recipe) loadRecipe(s.recipe);
+      return !!(s && s.recipe);
+    } catch (e) { return false; }
   }
   function loadFromHash() {
     var m = /[#&]r=([^&]+)/.exec(location.hash);
@@ -439,8 +458,8 @@
       $('input').value = EXAMPLES['Messy text → SQL email list'].sample; render();
     });
 
-    // initial content: from URL hash, else a friendly starter
-    var loaded = loadFromHash();
+    // initial content priority: shared URL hash → saved local session → friendly starter
+    var loaded = loadFromHash() || loadSession();
     if (!loaded) {
       var ex = EXAMPLES['Tidy a pasted list'];
       $('input').value = ex.sample;
