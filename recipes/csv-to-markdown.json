@@ -1,0 +1,8 @@
+{
+  "name": "CSV rows → Markdown bullet list",
+  "description": "Take name,role CSV lines and render '- **name** — role'.",
+  "steps": [
+    { "op": "remove_empty" },
+    { "op": "template", "delimiter": ",", "template": "- **{0}** — {1}" }
+  ]
+}

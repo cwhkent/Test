@@ -1,0 +1,11 @@
+{
+  "name": "Tidy a pasted list",
+  "description": "Trim, drop blanks, remove duplicates, sort, and number a rough list.",
+  "steps": [
+    { "op": "trim" },
+    { "op": "remove_empty" },
+    { "op": "dedupe", "ignoreCase": true },
+    { "op": "sort", "ignoreCase": true },
+    { "op": "number", "start": 1, "sep": ". " }
+  ]
+}
