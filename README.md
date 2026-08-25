@@ -46,7 +46,14 @@ a matter of stacking and tweaking, not guessing.
 
 ## Use it — the web app
 
-**Option A — just open the file.** No install, no build, no server:
+**Easiest — double-click `sift-standalone.html`.** It's one self-contained file
+(the engine is inlined), so it works with no server, no terminal, and no other
+files next to it. Just open it in any browser. This is the option to use if a
+`localhost` URL gives you "site can't be reached" — that error means a server
+isn't running, and this file doesn't need one.
+
+**Option A — open `index.html` directly.** Same thing, but this file loads
+`sift-engine.js` from the same folder, so keep them together:
 
 ```bash
 # from this folder
@@ -69,6 +76,12 @@ npm start                  # same as: node serve.js
 Then open the printed URL (default <http://localhost:5173>). Stop with `Ctrl+C`.
 To use it from your phone or another computer on the same Wi-Fi, visit
 `http://<your-computer-ip>:5173` instead of `localhost`.
+
+> **"This site can't be reached"?** That's the browser saying nothing is
+> serving that URL. The server runs only while `node serve.js` is open in a
+> terminal — if you closed it, the command errored, or Node isn't installed,
+> the URL won't load. Just use `sift-standalone.html` instead (no server needed),
+> or re-run `node serve.js` and keep that terminal open.
 
 Either way, once it's open:
 
@@ -171,7 +184,9 @@ Run `node sift.js --list` for the authoritative list with parameters. Summary:
 ## Files
 
 ```
-index.html        The visual web app (open directly, no build)
+sift-standalone.html  Single self-contained web app — double-click, no server
+index.html        The visual web app (loads sift-engine.js from the same folder)
+build-standalone.js   Rebuilds sift-standalone.html after editing the engine/UI
 sift-engine.js    The transform engine — runs in browser, Node, and the CLI
 sift.js           CLI wrapper around the engine
 serve.js          Zero-dependency local server (node serve.js / npm start)

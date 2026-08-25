@@ -1,0 +1,908 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sift — visual text pipelines (standalone)</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #ffffff; --ink: #1c2530; --muted: #66738a;
+    --line: #e2e7ee; --accent: #2f6fed; --accent-ink: #ffffff;
+    --chip: #eef2f8; --ok: #17936a; --err: #c0392b; --shadow: 0 1px 3px rgba(20,30,50,.08);
+    --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+    --sans: system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f141b; --panel: #161d27; --ink: #e6ecf3; --muted: #93a1b5;
+      --line: #26303d; --accent: #4d86ff; --accent-ink: #08101e;
+      --chip: #1e2632; --ok: #3fce9c; --err: #ff6b5b; --shadow: 0 1px 3px rgba(0,0,0,.35);
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body { background: var(--bg); color: var(--ink); font-family: var(--sans); font-size: 14px; line-height: 1.45; }
+  header {
+    display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+    padding: 12px 18px; border-bottom: 1px solid var(--line); background: var(--panel);
+    position: sticky; top: 0; z-index: 10;
+  }
+  header h1 { font-size: 17px; margin: 0; letter-spacing: -.2px; }
+  header h1 .dot { color: var(--accent); }
+  header .tag { color: var(--muted); font-size: 12px; }
+  header .spacer { flex: 1; }
+  .btn {
+    font: inherit; font-size: 13px; border: 1px solid var(--line); background: var(--panel);
+    color: var(--ink); padding: 6px 11px; border-radius: 8px; cursor: pointer; white-space: nowrap;
+  }
+  .btn:hover { border-color: var(--accent); }
+  .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  .btn.sm { padding: 3px 7px; font-size: 12px; border-radius: 6px; }
+  select.btn { -webkit-appearance: none; appearance: none; padding-right: 22px;
+    background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+    background-position: calc(100% - 13px) 12px, calc(100% - 8px) 12px; background-size: 5px 5px; background-repeat: no-repeat; }
+
+  main { display: grid; grid-template-columns: 1fr 1.15fr 1fr; gap: 14px; padding: 14px; align-items: start; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  .col { min-width: 0; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); }
+  .panel > .head { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+  .panel > .head h2 { font-size: 13px; margin: 0; text-transform: uppercase; letter-spacing: .5px; color: var(--muted); }
+  .panel > .head .spacer { flex: 1; }
+  .panel > .body { padding: 12px; }
+
+  textarea.io {
+    width: 100%; min-height: 340px; resize: vertical; border: none; outline: none; background: transparent;
+    color: var(--ink); font-family: var(--mono); font-size: 13px; line-height: 1.5; padding: 12px; display: block;
+  }
+  .outbox { font-family: var(--mono); font-size: 13px; line-height: 1.5; white-space: pre-wrap; word-break: break-word;
+    padding: 12px; min-height: 340px; margin: 0; }
+  .count { color: var(--muted); font-size: 12px; }
+
+  /* pipeline */
+  .add-row { display: flex; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+  .add-row select { flex: 1; }
+  #pipeline { padding: 10px; display: flex; flex-direction: column; gap: 10px; min-height: 60px; }
+  .empty { color: var(--muted); text-align: center; padding: 26px 10px; font-size: 13px; }
+  .step { border: 1px solid var(--line); border-radius: 10px; background: var(--bg); overflow: hidden; }
+  .step.disabled { opacity: .55; }
+  .step.err { border-color: var(--err); }
+  .step .bar { display: flex; align-items: center; gap: 8px; padding: 8px 10px; }
+  .step .bar .idx { width: 20px; height: 20px; border-radius: 6px; background: var(--accent); color: var(--accent-ink);
+    font-size: 11px; font-weight: 700; display: grid; place-items: center; flex: none; }
+  .step .bar .name { font-weight: 600; font-size: 13px; }
+  .step .bar .grp { font-size: 11px; color: var(--muted); }
+  .step .bar .spacer { flex: 1; }
+  .step .bar .iconbtn { border: none; background: transparent; color: var(--muted); cursor: pointer; font-size: 14px; padding: 2px 5px; border-radius: 5px; }
+  .step .bar .iconbtn:hover { background: var(--chip); color: var(--ink); }
+  .step .params { padding: 2px 10px 10px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px 10px; }
+  .step .params.one { grid-template-columns: 1fr; }
+  .field { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+  .field.full { grid-column: 1 / -1; }
+  .field label { font-size: 11px; color: var(--muted); }
+  .field input[type=text], .field input[type=number], .field select {
+    font: inherit; font-size: 13px; padding: 5px 7px; border: 1px solid var(--line); border-radius: 7px;
+    background: var(--panel); color: var(--ink); width: 100%; font-family: var(--mono); }
+  .field.check { flex-direction: row; align-items: center; gap: 6px; }
+  .field.check label { font-size: 12px; color: var(--ink); }
+  .step .stepout { border-top: 1px dashed var(--line); padding: 7px 10px; font-family: var(--mono); font-size: 12px;
+    color: var(--muted); white-space: pre-wrap; word-break: break-word; max-height: 120px; overflow: auto; background: var(--panel); }
+  .step .errmsg { color: var(--err); padding: 6px 10px; font-size: 12px; border-top: 1px solid var(--line); }
+
+  .toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--bg);
+    padding: 8px 16px; border-radius: 20px; font-size: 13px; opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 50; }
+  .toast.show { opacity: 1; }
+  a { color: var(--accent); }
+  .hint { color: var(--muted); font-size: 12px; padding: 0 12px 12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Sift<span class="dot">.</span></h1>
+  <span class="tag">visual text pipelines — everything runs locally</span>
+  <span class="spacer"></span>
+  <select id="examples" class="btn" title="Load an example recipe">
+    <option value="">Examples…</option>
+  </select>
+  <button class="btn" id="importBtn" title="Load a recipe JSON file">Import</button>
+  <button class="btn" id="exportBtn" title="Download this recipe as JSON">Export</button>
+  <button class="btn primary" id="shareBtn" title="Copy a shareable link">Copy link</button>
+  <input type="file" id="fileInput" accept="application/json,.json" style="display:none">
+</header>
+
+<main>
+  <!-- INPUT -->
+  <section class="col">
+    <div class="panel">
+      <div class="head">
+        <h2>Input</h2>
+        <span class="spacer"></span>
+        <span class="count" id="inCount">0 lines</span>
+        <button class="btn sm" id="pasteSample">Sample</button>
+        <button class="btn sm" id="clearIn">Clear</button>
+      </div>
+      <textarea class="io" id="input" spellcheck="false" placeholder="Paste any text here…"></textarea>
+    </div>
+  </section>
+
+  <!-- PIPELINE -->
+  <section class="col">
+    <div class="panel">
+      <div class="head">
+        <h2>Pipeline</h2>
+        <span class="spacer"></span>
+        <input id="recipeName" class="btn" style="min-width:120px;max-width:180px"
+               placeholder="Recipe name" title="Name this recipe">
+      </div>
+      <div class="add-row">
+        <select id="opPicker"></select>
+        <button class="btn primary" id="addStep">+ Add step</button>
+      </div>
+      <div id="pipeline"></div>
+      <p class="hint" id="opDesc"></p>
+    </div>
+  </section>
+
+  <!-- OUTPUT -->
+  <section class="col">
+    <div class="panel">
+      <div class="head">
+        <h2>Output</h2>
+        <span class="spacer"></span>
+        <span class="count" id="outCount">0 lines</span>
+        <button class="btn sm" id="copyOut">Copy</button>
+      </div>
+      <pre class="outbox" id="output"></pre>
+    </div>
+  </section>
+</main>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* sift-engine.js inlined — edit sift-engine.js and re-run build-standalone.js */
+/*
+ * Sift engine — a dependency-free, deterministic text-transformation pipeline.
+ *
+ * A "recipe" is a small JSON program: { name, steps: [ { op, ...params }, ... ] }.
+ * Each step takes text in and returns text out, so pipelines are just function
+ * composition. The same engine runs in the browser (window.Sift), in Node
+ * (module.exports), and behind the CLI (sift.js) — one deterministic core,
+ * three surfaces.
+ *
+ * No dependencies. No network. No mutation of inputs.
+ */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) {
+    module.exports = factory();
+  } else {
+    root.Sift = factory();
+  }
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+
+  // ---- helpers -------------------------------------------------------------
+
+  var lines = function (text) {
+    // Split into lines without inventing a trailing empty line for a final "\n".
+    if (text === '') return [];
+    var out = text.split('\n');
+    if (out.length && out[out.length - 1] === '') out.pop();
+    return out;
+  };
+  var unlines = function (arr) { return arr.join('\n'); };
+
+  var mapLines = function (text, fn) { return unlines(lines(text).map(fn)); };
+
+  var toRegex = function (pattern, flags, literal) {
+    if (literal) pattern = pattern.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return new RegExp(pattern, flags || '');
+  };
+
+  var titleCase = function (s) {
+    return s.replace(/\w\S*/g, function (w) {
+      return w.charAt(0).toUpperCase() + w.slice(1).toLowerCase();
+    });
+  };
+
+  var slugify = function (s) {
+    return s
+      .normalize('NFKD').replace(/[̀-ͯ]/g, '') // strip accents
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '');
+  };
+
+  var b64encode = function (s) {
+    if (typeof Buffer !== 'undefined') return Buffer.from(s, 'utf8').toString('base64');
+    return btoa(unescape(encodeURIComponent(s)));
+  };
+  var b64decode = function (s) {
+    if (typeof Buffer !== 'undefined') return Buffer.from(s, 'base64').toString('utf8');
+    return decodeURIComponent(escape(atob(s)));
+  };
+
+  var num = function (v, dflt) {
+    var n = parseFloat(v);
+    return isNaN(n) ? dflt : n;
+  };
+
+  // ---- operations ----------------------------------------------------------
+  // Each op is { params, run(text, p) }. `params` drives both the CLI help and
+  // the web UI form generation, so there is exactly one source of truth.
+
+  var P = {
+    text: function (label, dflt) { return { type: 'text', label: label, default: dflt || '' }; },
+    num: function (label, dflt) { return { type: 'number', label: label, default: dflt }; },
+    bool: function (label, dflt) { return { type: 'bool', label: label, default: !!dflt }; },
+    select: function (label, opts, dflt) { return { type: 'select', label: label, options: opts, default: dflt }; }
+  };
+
+  var OPS = {
+    // --- whitespace / case ---
+    trim: {
+      title: 'Trim whitespace',
+      group: 'Clean',
+      desc: 'Remove leading/trailing whitespace from each line.',
+      params: { where: P.select('Side', ['both', 'start', 'end'], 'both') },
+      run: function (t, p) {
+        return mapLines(t, function (l) {
+          if (p.where === 'start') return l.replace(/^\s+/, '');
+          if (p.where === 'end') return l.replace(/\s+$/, '');
+          return l.trim();
+        });
+      }
+    },
+    collapse_spaces: {
+      title: 'Collapse spaces',
+      group: 'Clean',
+      desc: 'Collapse runs of whitespace within each line to a single space.',
+      params: {},
+      run: function (t) { return mapLines(t, function (l) { return l.replace(/\s+/g, ' ').trim(); }); }
+    },
+    remove_empty: {
+      title: 'Remove empty lines',
+      group: 'Clean',
+      desc: 'Drop lines that are empty or whitespace-only.',
+      params: {},
+      run: function (t) { return unlines(lines(t).filter(function (l) { return l.trim() !== ''; })); }
+    },
+    lower: { title: 'lowercase', group: 'Case', desc: 'Lowercase everything.', params: {}, run: function (t) { return t.toLowerCase(); } },
+    upper: { title: 'UPPERCASE', group: 'Case', desc: 'Uppercase everything.', params: {}, run: function (t) { return t.toUpperCase(); } },
+    title_case: { title: 'Title Case', group: 'Case', desc: 'Capitalize each word.', params: {}, run: function (t) { return mapLines(t, titleCase); } },
+    slugify: {
+      title: 'Slugify',
+      group: 'Case',
+      desc: 'Turn each line into a url-safe slug.',
+      params: {},
+      run: function (t) { return mapLines(t, slugify); }
+    },
+
+    // --- find / replace / extract ---
+    replace: {
+      title: 'Find & replace',
+      group: 'Match',
+      desc: 'Replace text. Enable "regex" for patterns; use $1 for capture groups.',
+      params: {
+        find: P.text('Find', ''),
+        replaceWith: P.text('Replace with', ''),
+        regex: P.bool('Treat find as regex', false),
+        ignoreCase: P.bool('Ignore case', false)
+      },
+      run: function (t, p) {
+        var flags = 'g' + (p.ignoreCase ? 'i' : '');
+        return t.replace(toRegex(p.find, flags, !p.regex), p.replaceWith);
+      }
+    },
+    filter: {
+      title: 'Keep / drop lines',
+      group: 'Match',
+      desc: 'Keep or drop lines matching a pattern.',
+      params: {
+        pattern: P.text('Pattern', ''),
+        mode: P.select('Action', ['keep matching', 'drop matching'], 'keep matching'),
+        regex: P.bool('Pattern is regex', false),
+        ignoreCase: P.bool('Ignore case', false)
+      },
+      run: function (t, p) {
+        var re = toRegex(p.pattern, p.ignoreCase ? 'i' : '', !p.regex);
+        var keep = p.mode === 'keep matching';
+        return unlines(lines(t).filter(function (l) { return re.test(l) === keep; }));
+      }
+    },
+    extract: {
+      title: 'Extract matches',
+      group: 'Match',
+      desc: 'Pull out every match of a regex (optionally one capture group), one per line.',
+      params: {
+        pattern: P.text('Regex', '\\d+'),
+        group: P.num('Capture group (0 = whole match)', 0),
+        ignoreCase: P.bool('Ignore case', false)
+      },
+      run: function (t, p) {
+        var re = toRegex(p.pattern, 'g' + (p.ignoreCase ? 'i' : ''));
+        var out = [], m, g = Math.max(0, p.group | 0);
+        while ((m = re.exec(t)) !== null) {
+          out.push(m[g] != null ? m[g] : '');
+          if (m.index === re.lastIndex) re.lastIndex++; // avoid zero-width loop
+        }
+        return unlines(out);
+      }
+    },
+
+    // --- line ops ---
+    dedupe: {
+      title: 'Remove duplicates',
+      group: 'Lines',
+      desc: 'Keep only the first occurrence of each line.',
+      params: { ignoreCase: P.bool('Ignore case', false) },
+      run: function (t, p) {
+        var seen = {}, out = [];
+        lines(t).forEach(function (l) {
+          var k = p.ignoreCase ? l.toLowerCase() : l;
+          if (!Object.prototype.hasOwnProperty.call(seen, k)) { seen[k] = 1; out.push(l); }
+        });
+        return unlines(out);
+      }
+    },
+    sort: {
+      title: 'Sort lines',
+      group: 'Lines',
+      desc: 'Sort lines alphabetically or numerically.',
+      params: {
+        numeric: P.bool('Numeric', false),
+        reverse: P.bool('Descending', false),
+        ignoreCase: P.bool('Ignore case', false)
+      },
+      run: function (t, p) {
+        var arr = lines(t).slice();
+        arr.sort(function (a, b) {
+          if (p.numeric) return num(a, 0) - num(b, 0);
+          var x = p.ignoreCase ? a.toLowerCase() : a;
+          var y = p.ignoreCase ? b.toLowerCase() : b;
+          return x < y ? -1 : x > y ? 1 : 0;
+        });
+        if (p.reverse) arr.reverse();
+        return unlines(arr);
+      }
+    },
+    reverse_lines: { title: 'Reverse order', group: 'Lines', desc: 'Reverse the order of lines.', params: {}, run: function (t) { return unlines(lines(t).reverse()); } },
+    shuffle: {
+      title: 'Shuffle lines',
+      group: 'Lines',
+      desc: 'Randomly reorder lines (seeded, so a recipe is reproducible).',
+      params: { seed: P.num('Seed', 1) },
+      run: function (t, p) {
+        var arr = lines(t).slice();
+        // deterministic mulberry32 PRNG so recipes stay reproducible
+        var s = (p.seed | 0) || 1;
+        var rnd = function () {
+          s |= 0; s = (s + 0x6D2B79F5) | 0;
+          var x = Math.imul(s ^ (s >>> 15), 1 | s);
+          x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x;
+          return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
+        };
+        for (var i = arr.length - 1; i > 0; i--) {
+          var j = Math.floor(rnd() * (i + 1));
+          var tmp = arr[i]; arr[i] = arr[j]; arr[j] = tmp;
+        }
+        return unlines(arr);
+      }
+    },
+    number: {
+      title: 'Number lines',
+      group: 'Lines',
+      desc: 'Prefix each line with an incrementing number.',
+      params: { start: P.num('Start at', 1), sep: P.text('Separator', '. ') },
+      run: function (t, p) {
+        var i = num(p.start, 1);
+        return mapLines(t, function (l) { return (i++) + p.sep + l; });
+      }
+    },
+    head: { title: 'First N lines', group: 'Lines', desc: 'Keep only the first N lines.', params: { n: P.num('N', 10) }, run: function (t, p) { return unlines(lines(t).slice(0, Math.max(0, p.n | 0))); } },
+    tail: { title: 'Last N lines', group: 'Lines', desc: 'Keep only the last N lines.', params: { n: P.num('N', 10) }, run: function (t, p) { return unlines(lines(t).slice(-Math.max(0, p.n | 0) || lines(t).length)); } },
+
+    // --- wrap / affix ---
+    affix: {
+      title: 'Add prefix / suffix',
+      group: 'Wrap',
+      desc: 'Add text to the start and/or end of each non-empty line.',
+      params: { prefix: P.text('Prefix', ''), suffix: P.text('Suffix', ''), includeEmpty: P.bool('Include empty lines', false) },
+      run: function (t, p) {
+        return mapLines(t, function (l) { return (!p.includeEmpty && l === '') ? l : p.prefix + l + p.suffix; });
+      }
+    },
+
+    // --- columns / delimited data ---
+    columns: {
+      title: 'Select columns',
+      group: 'Table',
+      desc: 'Treat each line as delimited; keep/reorder columns by index (0-based, comma-separated).',
+      params: {
+        delimiter: P.text('Input delimiter', ','),
+        select: P.text('Columns (e.g. 0,2,1)', '0'),
+        outputDelimiter: P.text('Output delimiter', ',')
+      },
+      run: function (t, p) {
+        var idx = String(p.select).split(',').map(function (x) { return parseInt(x, 10); }).filter(function (x) { return !isNaN(x); });
+        return mapLines(t, function (l) {
+          var cells = l.split(p.delimiter);
+          return idx.map(function (i) { return cells[i] != null ? cells[i] : ''; }).join(p.outputDelimiter);
+        });
+      }
+    },
+    template: {
+      title: 'Apply template',
+      group: 'Table',
+      desc: 'Split each line by a delimiter, then render a template. {0},{1}… are columns; {_} is the whole line.',
+      params: { delimiter: P.text('Column delimiter', ','), template: P.text('Template', '{0}') },
+      run: function (t, p) {
+        return mapLines(t, function (l) {
+          var cells = l.split(p.delimiter);
+          return String(p.template).replace(/\{(_|\d+)\}/g, function (_, k) {
+            if (k === '_') return l;
+            var c = cells[parseInt(k, 10)];
+            return c != null ? c : '';
+          });
+        });
+      }
+    },
+    math: {
+      title: 'Math on numbers',
+      group: 'Table',
+      desc: 'Apply arithmetic to each numeric line, or compute a running sum.',
+      params: {
+        operation: P.select('Operation', ['add', 'subtract', 'multiply', 'divide', 'round', 'running sum'], 'add'),
+        operand: P.num('Operand', 1)
+      },
+      run: function (t, p) {
+        var acc = 0;
+        return mapLines(t, function (l) {
+          if (l.trim() === '') return l;
+          var v = num(l, NaN);
+          if (isNaN(v)) return l; // leave non-numeric lines untouched
+          var o = num(p.operand, 0);
+          switch (p.operation) {
+            case 'add': return String(v + o);
+            case 'subtract': return String(v - o);
+            case 'multiply': return String(v * o);
+            case 'divide': return String(o === 0 ? v : v / o);
+            case 'round': return String(Math.round(v));
+            case 'running sum': acc += v; return String(acc);
+            default: return l;
+          }
+        });
+      }
+    },
+
+    // --- split / join / structure ---
+    split: {
+      title: 'Split into lines',
+      group: 'Structure',
+      desc: 'Split the whole text on a delimiter, producing one item per line.',
+      params: { by: P.text('Delimiter', ','), trim: P.bool('Trim each piece', true) },
+      run: function (t, p) {
+        var parts = t.split(p.by);
+        if (p.trim) parts = parts.map(function (x) { return x.trim(); });
+        return unlines(parts);
+      }
+    },
+    join: {
+      title: 'Join lines',
+      group: 'Structure',
+      desc: 'Join all lines into one line with a separator.',
+      params: { sep: P.text('Separator', ', ') },
+      run: function (t, p) { return lines(t).join(p.sep); }
+    },
+    wrap_list: {
+      title: 'Wrap as list',
+      group: 'Structure',
+      desc: 'Quote each item and join — handy for SQL IN (…) or JS/JSON arrays.',
+      params: {
+        quote: P.select('Quote', ['none', "'single'", '"double"'], "'single'"),
+        sep: P.text('Separator', ', '),
+        open: P.text('Open', '('),
+        close: P.text('Close', ')')
+      },
+      run: function (t, p) {
+        var q = p.quote === "'single'" ? "'" : p.quote === '"double"' ? '"' : '';
+        var items = lines(t).filter(function (l) { return l !== ''; }).map(function (l) {
+          if (!q) return l;
+          return q + l.split(q).join('\\' + q) + q;
+        });
+        return p.open + items.join(p.sep) + p.close;
+      }
+    },
+
+    // --- encode / decode ---
+    encode: {
+      title: 'Encode / decode',
+      group: 'Encode',
+      desc: 'Base64 or URL encode/decode the whole text.',
+      params: { kind: P.select('Kind', ['base64 encode', 'base64 decode', 'url encode', 'url decode'], 'base64 encode') },
+      run: function (t, p) {
+        switch (p.kind) {
+          case 'base64 encode': return b64encode(t);
+          case 'base64 decode': return b64decode(t);
+          case 'url encode': return encodeURIComponent(t);
+          case 'url decode': return decodeURIComponent(t);
+          default: return t;
+        }
+      }
+    },
+    json_format: {
+      title: 'Format JSON',
+      group: 'Encode',
+      desc: 'Pretty-print or minify JSON (whole text must be valid JSON).',
+      params: { mode: P.select('Mode', ['pretty', 'minify'], 'pretty'), indent: P.num('Indent', 2) },
+      run: function (t, p) {
+        var v = JSON.parse(t);
+        return JSON.stringify(v, null, p.mode === 'minify' ? 0 : (p.indent | 0));
+      }
+    }
+  };
+
+  // ---- runner --------------------------------------------------------------
+
+  function normalizeParams(op, given) {
+    var spec = OPS[op];
+    var out = {};
+    if (!spec) return out;
+    Object.keys(spec.params).forEach(function (k) {
+      var meta = spec.params[k];
+      var v = (given && Object.prototype.hasOwnProperty.call(given, k)) ? given[k] : meta.default;
+      if (meta.type === 'number') v = num(v, meta.default);
+      if (meta.type === 'bool') v = (v === true || v === 'true' || v === 1 || v === '1');
+      out[k] = v;
+    });
+    return out;
+  }
+
+  // Run one step; returns { text, error }.
+  function runStep(step, input) {
+    var spec = OPS[step && step.op];
+    if (!spec) return { text: input, error: 'Unknown op: ' + (step && step.op) };
+    try {
+      return { text: spec.run(input, normalizeParams(step.op, step)), error: null };
+    } catch (e) {
+      return { text: input, error: (e && e.message) || String(e) };
+    }
+  }
+
+  // Run a full recipe. Returns final text and a per-step trace for the UI.
+  // { output, trace: [{op, input, output, error, disabled}], error }
+  function run(recipe, input) {
+    var steps = (recipe && recipe.steps) || [];
+    var current = input == null ? '' : String(input);
+    var trace = [];
+    var firstError = null;
+    for (var i = 0; i < steps.length; i++) {
+      var step = steps[i];
+      if (step && step.disabled) {
+        trace.push({ op: step.op, input: current, output: current, error: null, disabled: true });
+        continue;
+      }
+      var before = current;
+      var res = runStep(step, current);
+      if (res.error && !firstError) firstError = 'Step ' + (i + 1) + ' (' + (step && step.op) + '): ' + res.error;
+      current = res.text;
+      trace.push({ op: step && step.op, input: before, output: current, error: res.error, disabled: false });
+    }
+    return { output: current, trace: trace, error: firstError };
+  }
+
+  return {
+    OPS: OPS,
+    run: run,
+    runStep: runStep,
+    normalizeParams: normalizeParams,
+    version: '1.0.0'
+  };
+});
+
+</script>
+<script>
+(function () {
+  'use strict';
+  var OPS = Sift.OPS;
+
+  // ---- state ----
+  var state = { name: '', steps: [] };  // steps: [{op, disabled, ...params}]
+
+  var $ = function (id) { return document.getElementById(id); };
+  var el = function (tag, cls, txt) { var e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+
+  function toast(msg) {
+    var t = $('toast'); t.textContent = msg; t.classList.add('show');
+    clearTimeout(toast._t); toast._t = setTimeout(function () { t.classList.remove('show'); }, 1600);
+  }
+
+  // ---- op picker (grouped) ----
+  function buildPicker() {
+    var picker = $('opPicker');
+    var groups = {};
+    Object.keys(OPS).forEach(function (name) {
+      var g = OPS[name].group || 'Other';
+      (groups[g] = groups[g] || []).push(name);
+    });
+    Object.keys(groups).forEach(function (g) {
+      var og = el('optgroup'); og.label = g;
+      groups[g].forEach(function (name) {
+        var o = el('option', null, OPS[name].title); o.value = name; og.appendChild(o);
+      });
+      picker.appendChild(og);
+    });
+    picker.addEventListener('change', showDesc);
+    showDesc();
+  }
+  function showDesc() {
+    var name = $('opPicker').value;
+    $('opDesc').textContent = name && OPS[name] ? OPS[name].desc : '';
+  }
+
+  // ---- render pipeline ----
+  function render() {
+    var wrap = $('pipeline'); wrap.innerHTML = '';
+    if (!state.steps.length) {
+      wrap.appendChild(el('div', 'empty', 'No steps yet. Pick an operation above and press “Add step”.'));
+    }
+
+    var result = Sift.run(state, $('input').value);
+
+    state.steps.forEach(function (step, i) {
+      var spec = OPS[step.op];
+      var trace = result.trace[i] || {};
+      var card = el('div', 'step' + (step.disabled ? ' disabled' : '') + (trace.error ? ' err' : ''));
+
+      // bar
+      var bar = el('div', 'bar');
+      bar.appendChild(el('span', 'idx', String(i + 1)));
+      bar.appendChild(el('span', 'name', spec ? spec.title : step.op));
+      bar.appendChild(el('span', 'grp', spec ? spec.group : ''));
+      bar.appendChild(el('span', 'spacer'));
+      bar.appendChild(iconBtn(step.disabled ? '○' : '●', step.disabled ? 'Enable' : 'Disable', function () { step.disabled = !step.disabled; sync(); }));
+      bar.appendChild(iconBtn('↑', 'Move up', function () { if (i > 0) { swap(i, i - 1); } }));
+      bar.appendChild(iconBtn('↓', 'Move down', function () { if (i < state.steps.length - 1) { swap(i, i + 1); } }));
+      bar.appendChild(iconBtn('✕', 'Remove', function () { state.steps.splice(i, 1); sync(); }));
+      card.appendChild(bar);
+
+      // params
+      if (spec) {
+        var keys = Object.keys(spec.params);
+        if (keys.length) {
+          var pg = el('div', 'params' + (keys.length === 1 ? ' one' : ''));
+          keys.forEach(function (k) { pg.appendChild(field(step, k, spec.params[k])); });
+          card.appendChild(pg);
+        }
+      }
+
+      // per-step output / error
+      if (trace.error) {
+        card.appendChild(el('div', 'errmsg', '⚠ ' + trace.error));
+      } else if (!step.disabled) {
+        var out = el('div', 'stepout', trace.output === '' ? '(empty)' : trace.output);
+        card.appendChild(out);
+      }
+
+      wrap.appendChild(card);
+    });
+
+    // output panel
+    $('output').textContent = result.output;
+    updateCounts(result.output);
+    persistToHash();
+  }
+
+  function iconBtn(sym, title, fn) {
+    var b = el('button', 'iconbtn', sym); b.title = title; b.type = 'button';
+    b.addEventListener('click', fn); return b;
+  }
+
+  function field(step, key, meta) {
+    var wrap = el('div', 'field');
+    var val = (step[key] != null) ? step[key] : meta.default;
+
+    if (meta.type === 'bool') {
+      wrap.className = 'field check' + '';
+      var cb = el('input'); cb.type = 'checkbox'; cb.checked = (val === true || val === 'true');
+      cb.id = 'f_' + Math.random().toString(36).slice(2);
+      cb.addEventListener('change', function () { step[key] = cb.checked; sync(); });
+      var lb = el('label', null, meta.label); lb.setAttribute('for', cb.id);
+      wrap.appendChild(cb); wrap.appendChild(lb);
+      return wrap;
+    }
+
+    var lab = el('label', null, meta.label); wrap.appendChild(lab);
+    if (meta.type === 'select') {
+      var sel = el('select');
+      meta.options.forEach(function (o) { var op = el('option', null, o); op.value = o; if (o === val) op.selected = true; sel.appendChild(op); });
+      sel.addEventListener('change', function () { step[key] = sel.value; sync(); });
+      wrap.appendChild(sel);
+    } else {
+      var inp = el('input'); inp.type = (meta.type === 'number') ? 'number' : 'text';
+      inp.value = val;
+      inp.addEventListener('input', function () { step[key] = (meta.type === 'number') ? inp.value : inp.value; sync(); });
+      wrap.appendChild(inp);
+    }
+    // widen text fields that tend to be long
+    if (meta.type !== 'select' && /pattern|template|find|replace|prefix|suffix/i.test(key)) wrap.classList.add('full');
+    return wrap;
+  }
+
+  function swap(a, b) { var t = state.steps[a]; state.steps[a] = state.steps[b]; state.steps[b] = t; sync(); }
+
+  // sync = re-run + re-render (params already mutated in place)
+  var syncTimer = null;
+  function sync() { render(); }
+
+  function updateCounts(output) {
+    var inLines = $('input').value === '' ? 0 : $('input').value.replace(/\n$/, '').split('\n').length;
+    var outLines = output === '' ? 0 : output.replace(/\n$/, '').split('\n').length;
+    $('inCount').textContent = inLines + (inLines === 1 ? ' line' : ' lines');
+    $('outCount').textContent = outLines + (outLines === 1 ? ' line' : ' lines');
+  }
+
+  // ---- serialize to a compact recipe object ----
+  function toRecipe() {
+    return {
+      name: $('recipeName').value || 'Untitled recipe',
+      steps: state.steps.map(function (s) {
+        var o = { op: s.op };
+        if (s.disabled) o.disabled = true;
+        var spec = OPS[s.op];
+        if (spec) Object.keys(spec.params).forEach(function (k) { if (s[k] != null && s[k] !== '') o[k] = s[k]; });
+        return o;
+      })
+    };
+  }
+
+  function loadRecipe(recipe, opts) {
+    state.steps = (recipe.steps || []).filter(function (s) { return s && OPS[s.op]; })
+      .map(function (s) { return Object.assign({}, s); });
+    $('recipeName').value = recipe.name || '';
+    render();
+    if (opts && opts.toast) toast('Loaded: ' + (recipe.name || 'recipe'));
+  }
+
+  // ---- URL hash persistence (shareable) ----
+  function persistToHash() {
+    try {
+      var json = JSON.stringify(toRecipe());
+      var b64 = btoa(unescape(encodeURIComponent(json))).replace(/=+$/, '');
+      history.replaceState(null, '', '#r=' + b64);
+    } catch (e) { /* ignore */ }
+  }
+  function loadFromHash() {
+    var m = /[#&]r=([^&]+)/.exec(location.hash);
+    if (!m) return false;
+    try {
+      var json = decodeURIComponent(escape(atob(m[1])));
+      loadRecipe(JSON.parse(json));
+      return true;
+    } catch (e) { return false; }
+  }
+
+  // ---- examples ----
+  var EXAMPLES = {
+    'Messy text → SQL email list': {
+      name: 'Messy text → SQL email list',
+      steps: [
+        { op: 'extract', pattern: '[\\w.+-]+@[\\w.-]+\\.[a-zA-Z]{2,}' },
+        { op: 'lower' }, { op: 'dedupe' }, { op: 'sort' },
+        { op: 'wrap_list', quote: "'single'", sep: ', ', open: '(', close: ')' }
+      ],
+      sample: 'Contact: Bob@Example.com, alice@ex.com;\nalso BOB@example.com and dan@z.io\nno-reply@ex.com, alice@ex.com'
+    },
+    'Tidy a pasted list': {
+      name: 'Tidy a pasted list',
+      steps: [
+        { op: 'trim' }, { op: 'remove_empty' },
+        { op: 'dedupe', ignoreCase: true }, { op: 'sort', ignoreCase: true },
+        { op: 'number', start: 1, sep: '. ' }
+      ],
+      sample: '  Banana \napple\n\nCherry\napple\n banana '
+    },
+    'CSV → Markdown bullets': {
+      name: 'CSV → Markdown bullets',
+      steps: [
+        { op: 'remove_empty' },
+        { op: 'template', delimiter: ',', template: '- **{0}** — {1}' }
+      ],
+      sample: 'Ada,Engineer\nGrace,Admiral\nAlan,Cryptographer'
+    },
+    'Extract numbers & sum': {
+      name: 'Extract numbers & sum',
+      steps: [
+        { op: 'extract', pattern: '-?\\d+(?:\\.\\d+)?' },
+        { op: 'math', operation: 'running sum' },
+        { op: 'tail', n: 1 }
+      ],
+      sample: 'invoice 12.50, tax 1.75\nrefund -3.00\nshipping 4.25'
+    },
+    'Reorder CSV columns': {
+      name: 'Reorder CSV columns',
+      steps: [ { op: 'columns', delimiter: ',', select: '2,0,1', outputDelimiter: ' | ' } ],
+      sample: 'first,last,id\nAda,Lovelace,1\nAlan,Turing,2'
+    }
+  };
+  function buildExamples() {
+    var sel = $('examples');
+    Object.keys(EXAMPLES).forEach(function (k) { var o = el('option', null, k); o.value = k; sel.appendChild(o); });
+    sel.addEventListener('change', function () {
+      var ex = EXAMPLES[sel.value];
+      if (ex) {
+        if (ex.sample != null) $('input').value = ex.sample;
+        loadRecipe(ex, { toast: true });
+      }
+      sel.value = '';
+    });
+  }
+
+  // ---- wire up controls ----
+  function init() {
+    buildPicker();
+    buildExamples();
+
+    $('addStep').addEventListener('click', function () {
+      var op = $('opPicker').value; if (!op) return;
+      state.steps.push({ op: op });
+      sync();
+    });
+    $('input').addEventListener('input', render);
+    $('recipeName').addEventListener('input', persistToHash);
+
+    $('copyOut').addEventListener('click', function () {
+      copy($('output').textContent, 'Output copied');
+    });
+    $('shareBtn').addEventListener('click', function () {
+      persistToHash(); copy(location.href, 'Shareable link copied');
+    });
+    $('exportBtn').addEventListener('click', function () {
+      var blob = new Blob([JSON.stringify(toRecipe(), null, 2)], { type: 'application/json' });
+      var a = el('a'); a.href = URL.createObjectURL(blob);
+      a.download = (($('recipeName').value || 'recipe').replace(/[^\w.-]+/g, '-')) + '.json';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+      toast('Recipe exported');
+    });
+    $('importBtn').addEventListener('click', function () { $('fileInput').click(); });
+    $('fileInput').addEventListener('change', function (e) {
+      var f = e.target.files[0]; if (!f) return;
+      var r = new FileReader();
+      r.onload = function () {
+        try { loadRecipe(JSON.parse(r.result), { toast: true }); }
+        catch (err) { toast('Invalid recipe file'); }
+      };
+      r.readAsText(f); $('fileInput').value = '';
+    });
+    $('clearIn').addEventListener('click', function () { $('input').value = ''; render(); });
+    $('pasteSample').addEventListener('click', function () {
+      $('input').value = EXAMPLES['Messy text → SQL email list'].sample; render();
+    });
+
+    // initial content: from URL hash, else a friendly starter
+    var loaded = loadFromHash();
+    if (!loaded) {
+      var ex = EXAMPLES['Tidy a pasted list'];
+      $('input').value = ex.sample;
+      loadRecipe(ex);
+    }
+    render();
+  }
+
+  function copy(text, msg) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () { toast(msg); }, fallback);
+    } else fallback();
+    function fallback() {
+      var ta = el('textarea'); ta.value = text; document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); toast(msg); } catch (e) { toast('Copy failed'); }
+      ta.remove();
+    }
+  }
+
+  document.addEventListener('DOMContentLoaded', init);
+})();
+</script>
+</body>
+</html>
