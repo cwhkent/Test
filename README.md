@@ -46,7 +46,7 @@ a matter of stacking and tweaking, not guessing.
 
 ## Use it — the web app
 
-Just open the file. No install, no build.
+**Option A — just open the file.** No install, no build, no server:
 
 ```bash
 # from this folder
@@ -55,7 +55,22 @@ xdg-open index.html        # Linux
 start index.html           # Windows
 ```
 
-Then:
+**Option B — run it locally as a server** (handy for reaching it at a stable
+`localhost` URL, bookmarking it, or opening it from another device on your
+network). Needs only Node — no dependencies to install:
+
+```bash
+node serve.js              # serves http://localhost:5173
+node serve.js --open       # …and opens your browser
+node serve.js 8080         # pick a different port
+npm start                  # same as: node serve.js
+```
+
+Then open the printed URL (default <http://localhost:5173>). Stop with `Ctrl+C`.
+To use it from your phone or another computer on the same Wi-Fi, visit
+`http://<your-computer-ip>:5173` instead of `localhost`.
+
+Either way, once it's open:
 
 1. Paste text into **Input** (or click **Sample**).
 2. Pick an operation and press **+ Add step**. Repeat to build a pipeline.
@@ -159,6 +174,7 @@ Run `node sift.js --list` for the authoritative list with parameters. Summary:
 index.html        The visual web app (open directly, no build)
 sift-engine.js    The transform engine — runs in browser, Node, and the CLI
 sift.js           CLI wrapper around the engine
+serve.js          Zero-dependency local server (node serve.js / npm start)
 test.js           Test suite (37 assertions, no framework)
 recipes/          Example recipes you can run or import
 ```

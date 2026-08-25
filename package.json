@@ -5,9 +5,10 @@
   "bin": { "sift": "sift.js" },
   "main": "sift-engine.js",
   "scripts": {
+    "start": "node serve.js",
     "test": "node test.js"
   },
-  "files": ["sift-engine.js", "sift.js", "index.html", "recipes", "README.md"],
+  "files": ["sift-engine.js", "sift.js", "serve.js", "index.html", "recipes", "README.md"],
   "keywords": ["text", "pipeline", "transform", "regex", "cli", "sed", "awk", "jq", "csv"],
   "license": "MIT"
 }
